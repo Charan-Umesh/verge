@@ -365,6 +365,29 @@ final class MultitouchEngine {
             }
         }
 
+        // Stop immediately when the finger leaves the edge's active zone instead of continuing until lift
+        let horizontalZone = max(edgeWidth, 0.08)
+        let leftZone = activeEdge == .left && t.x > (edgeWidth + 0.04)
+        let rightZone = activeEdge == .right && t.x < (1.0 - edgeWidth - 0.04)
+        let topZone = activeEdge == .top && t.y < (1.0 - horizontalZone - 0.05)
+        let bottomZone = activeEdge == .bottom && t.y > (horizontalZone + 0.05)
+        if leftZone || rightZone || topZone || bottomZone {
+            let exitingEdge = activeEdge
+            activeEdge = .none
+            suppressedUntilAllLift = true
+            didMoveThreshold = false
+            accumulatedSteps = 0
+            if exitingEdge == .bottom && settings.slideToSeek {
+                SystemControls.shared.endMediaScrub()
+            }
+            SystemControls.shared.endPointerHold()
+            GlassHUDController.shared.hideSoon(delay: 0.12)
+            if settings.popoverIsOpen {
+                DispatchQueue.main.async { settings.liveIndicator = LiveTouchIndicator() }
+            }
+            return
+        }
+
         // Pressing/clicking down on the trackpad cancels ANY active edge adjustment and restores its start value
         if CGEventSource.buttonState(.hidSystemState, button: .left) {
             let edgeToCancel = activeEdge

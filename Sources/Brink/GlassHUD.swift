@@ -221,6 +221,33 @@ final class GlassHUDController {
         }
     }
 
+    func hideSoon(delay: TimeInterval = 0.15) {
+        DispatchQueue.main.async {
+            self.hideWorkItem?.cancel()
+            self.releaseWorkItem?.cancel()
+            let item = DispatchWorkItem { [weak self] in
+                guard let self = self, let panel = self.panel else { return }
+                NSAnimationContext.runAnimationGroup({ ctx in
+                    ctx.duration = 0.18
+                    panel.animator().alphaValue = 0
+                }, completionHandler: {
+                    panel.orderOut(nil)
+                    let release = DispatchWorkItem { [weak self] in
+                        autoreleasepool {
+                            self?.panel?.contentView = nil
+                            self?.panel = nil
+                        }
+                        malloc_zone_pressure_relief(nil, 0)
+                    }
+                    self.releaseWorkItem = release
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 4.0, execute: release)
+                })
+            }
+            self.hideWorkItem = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+        }
+    }
+
     private func ensurePanel() -> NSPanel {
         if let existing = panel { return existing }
         let size = NSSize(width: 240, height: 60)
