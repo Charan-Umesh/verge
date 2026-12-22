@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var panel: NSPanel?
     private var globalClickMonitor: Any?
     private var isClosing = false
+    private var lastOpenedAt: TimeInterval = 0
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -114,20 +115,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         )
         p.isFloatingPanel = true
         p.becomesKeyOnlyIfNeeded = false
-        p.level = .statusBar
+        p.level = .popUpMenu
         p.backgroundColor = .clear
         p.isOpaque = false
         p.hasShadow = true
         p.alphaValue = 0
         p.appearance = appearance
-        p.collectionBehavior = [.transient, .moveToActiveSpace, .ignoresCycle]
+        p.collectionBehavior = [.moveToActiveSpace, .ignoresCycle]
         p.delegate = self
         p.contentView = rootView
 
         self.isClosing = false
+        self.lastOpenedAt = CACurrentMediaTime()
         self.panel = p
-        NSApp.activate(ignoringOtherApps: true)
         p.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
 
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.18
@@ -138,7 +140,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         // Dismiss on outside clicks (just like Control Center)
         globalClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            guard let self = self, let panel = self.panel, panel.isVisible else { return }
+            guard let self = self,
+                  let panel = self.panel,
+                  panel.isVisible,
+                  (CACurrentMediaTime() - self.lastOpenedAt) > 0.18 else { return }
             let loc = NSEvent.mouseLocation
             if !panel.frame.contains(loc) && !buttonRectInScreen.contains(loc) {
                 self.closePanel()
@@ -180,6 +185,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
+        guard (CACurrentMediaTime() - lastOpenedAt) > 0.25 else { return }
         closePanel()
     }
 
