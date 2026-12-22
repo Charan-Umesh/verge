@@ -1,5 +1,9 @@
 # Verge
 
+<p align="center">
+  <img src="docs/screenshots/hero.png" alt="Verge Hero" width="100%" />
+</p>
+
 A lightweight, native macOS menu-bar utility that turns the four edges and corners of your MacBook trackpad into tactile controls. Built from scratch in Swift (SwiftUI + AppKit) with **~11 MB** idle physical memory footprint and **0.1%** idle CPU.
 
 ## Screenshots
