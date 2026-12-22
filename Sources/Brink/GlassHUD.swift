@@ -16,7 +16,7 @@ struct VisualEffectBlur: NSViewRepresentable {
         if #available(macOS 26.0, *) {
             let glass = NSGlassEffectView()
             glass.cornerRadius = cornerRadius
-            glass.style = .regular
+            glass.style = .clear
             glass.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
             glass.tintColor = nil
             return glass
@@ -34,7 +34,7 @@ struct VisualEffectBlur: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {
         if #available(macOS 26.0, *), let glass = nsView as? NSGlassEffectView {
             glass.cornerRadius = cornerRadius
-            glass.style = .regular
+            glass.style = .clear
             glass.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
             glass.tintColor = nil
         } else if let view = nsView as? NSVisualEffectView {
@@ -51,21 +51,33 @@ enum HUDStyle {
     case volume
     case signal
 
-    var gradient: LinearGradient {
+    var minIcon: String {
         switch self {
-        case .brightness, .volume, .signal:
-            return LinearGradient(colors: [Color.primary.opacity(0.85), Color.primary.opacity(0.85)], startPoint: .leading, endPoint: .trailing)
+        case .volume: return "speaker.fill"
+        case .brightness: return "sun.min.fill"
+        case .signal: return "backward.fill"
+        }
+    }
+
+    var maxIcon: String {
+        switch self {
+        case .volume: return "speaker.wave.3.fill"
+        case .brightness: return "sun.max.fill"
+        case .signal: return "forward.fill"
         }
     }
 }
 
 final class HUDState: ObservableObject {
-    @Published var icon: String = "speaker.wave.2.fill"
+    @Published var icon: String = "speaker.wave.3.fill"
     @Published var label: String = "Volume"
     @Published var value: Double? = 0.5
     @Published var style: HUDStyle = .volume
 }
 
+/// Exact macOS 26/27 top-right Liquid Glass HUD layout:
+/// - Top row: Title (left) + optional tabular percentage (right)
+/// - Bottom row: min icon — crisp thin white bar with 16 tick dots — max animated icon
 private struct GlassHUDView: View {
     @ObservedObject var state: HUDState
     @ObservedObject var settings = BrinkSettings.shared
@@ -73,62 +85,99 @@ private struct GlassHUDView: View {
     private var isDark: Bool { settings.appearance == .dark }
 
     var body: some View {
-        HStack(spacing: 12) {
-            AnimatedLevelIcon(iconName: state.icon, value: state.value, size: 17)
-                .foregroundStyle(.primary)
-                .frame(width: 24)
-
-            VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: state.value != nil ? 7 : 0) {
+            if let v = state.value {
                 HStack {
                     Text(state.label)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
                         .animation(.easeOut(duration: 0.14), value: state.label)
                     Spacer()
-                    if let v = state.value, !state.label.contains("/") {
+                    if !state.label.contains("/") && !state.label.contains("·") {
                         numericPercent(v)
                     }
                 }
 
-                if let v = state.value {
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule()
-                                .fill(Color.primary.opacity(isDark ? 0.22 : 0.12))
-                                .overlay(
-                                    Capsule()
-                                        .strokeBorder(Color.white.opacity(isDark ? 0.12 : 0.45), lineWidth: 0.5)
-                                )
-                            Capsule()
-                                .fill(state.style.gradient)
-                                .frame(width: v <= 0.001 ? 0 : max(6, geo.size.width * CGFloat(max(0, min(1, v)))))
-                                .animation(.interactiveSpring(response: 0.16, dampingFraction: 0.85), value: v)
-                                .overlay(
-                                    Capsule()
-                                        .strokeBorder(Color.white.opacity(0.35), lineWidth: 0.5)
-                                )
+                HStack(spacing: 9) {
+                    minEndpointIcon(value: v)
+                        .frame(width: 14, height: 14)
+
+                    // Thin crisp native bar with 16 step tick dots underneath
+                    VStack(spacing: 3.5) {
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule()
+                                    .fill(Color.primary.opacity(isDark ? 0.24 : 0.16))
+                                Capsule()
+                                    .fill(Color.primary.opacity(0.95))
+                                    .frame(width: v <= 0.001 ? 0 : max(4, geo.size.width * CGFloat(max(0, min(1, v)))))
+                                    .animation(.interactiveSpring(response: 0.14, dampingFraction: 0.88), value: v)
+                            }
+                        }
+                        .frame(height: 3.5)
+
+                        HStack(spacing: 0) {
+                            ForEach(0..<16, id: \.self) { _ in
+                                Circle()
+                                    .fill(Color.primary.opacity(isDark ? 0.28 : 0.22))
+                                    .frame(width: 2, height: 2)
+                                    .frame(maxWidth: .infinity)
+                            }
                         }
                     }
-                    .frame(height: 6)
+
+                    maxEndpointIcon(value: v)
+                        .frame(width: 16, height: 16)
+                }
+            } else {
+                // Compact action popup (Play/Pause, Next, Previous, etc.)
+                HStack(spacing: 10) {
+                    AnimatedLevelIcon(iconName: state.icon, value: nil, size: 16)
+                        .foregroundStyle(.primary)
+                    Text(state.label)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
                 }
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .frame(width: 240, height: 60)
+        .padding(.vertical, 10)
+        .frame(width: 268, height: state.value != nil ? 58 : 48)
         .environment(\.colorScheme, settings.appearance.colorScheme)
     }
 
     @ViewBuilder
-    private func symbolIcon(_ name: String) -> some View {
-        if #available(macOS 14.0, *) {
-            Image(systemName: name)
-                .contentTransition(.symbolEffect(.replace.downUp))
-                .animation(.smooth(duration: 0.22), value: name)
-        } else {
-            Image(systemName: name)
-                .transition(.opacity)
-                .animation(.easeInOut(duration: 0.16), value: name)
-        }
+    private func minEndpointIcon(value: Double) -> some View {
+        let name: String = {
+            if state.icon == "light.max" || state.icon == "light.min" {
+                return "light.min"
+            }
+            if state.icon == "speaker.slash.fill" {
+                return "speaker.slash.fill"
+            }
+            return state.style.minIcon
+        }()
+        Image(systemName: name)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.primary.opacity(0.88))
+    }
+
+    @ViewBuilder
+    private func maxEndpointIcon(value: Double) -> some View {
+        let name: String = {
+            if state.icon == "light.max" || state.icon == "light.min" {
+                return "light.max"
+            }
+            if state.icon == "arrow.uturn.backward" {
+                return "arrow.uturn.backward"
+            }
+            return state.style.maxIcon
+        }()
+        AnimatedLevelIcon(iconName: name, value: value, size: 12.5)
+            .foregroundStyle(.primary.opacity(0.95))
     }
 
     @ViewBuilder
@@ -136,13 +185,13 @@ private struct GlassHUDView: View {
         let pct = Int(round(max(0, min(1, value)) * 100))
         if #available(macOS 14.0, *) {
             Text("\(pct)%")
-                .font(.system(size: 12, weight: .bold).monospacedDigit())
+                .font(.system(size: 11.5, weight: .medium).monospacedDigit())
                 .foregroundStyle(.secondary)
                 .contentTransition(.numericText(value: Double(pct)))
                 .animation(.smooth(duration: 0.16), value: pct)
         } else {
             Text("\(pct)%")
-                .font(.system(size: 12, weight: .bold).monospacedDigit())
+                .font(.system(size: 11.5, weight: .medium).monospacedDigit())
                 .foregroundStyle(.secondary)
         }
     }
@@ -165,92 +214,77 @@ final class GlassHUDController {
             self.state.value = value
             self.state.style = style
 
-            let panel = self.ensurePanel()
+            let height: CGFloat = value != nil ? 58 : 48
+            let size = NSSize(width: 268, height: height)
+            let cornerRadius = height / 2.0
+
+            let panel = self.ensurePanel(size: size, cornerRadius: cornerRadius)
+            // Position top-right right below the menu bar, matching macOS 26/27 native HUDs
             if let screen = NSScreen.main {
-                let frame = screen.visibleFrame
-                let size = NSSize(width: 240, height: 60)
-                let x = frame.midX - size.width / 2
-                let y = frame.minY + 90
+                let visible = screen.visibleFrame
+                let x = visible.maxX - size.width - 14
+                let y = visible.maxY - size.height - 10
                 panel.setFrame(NSRect(origin: NSPoint(x: x, y: y), size: size), display: true)
             }
+
             let isDark = BrinkSettings.shared.appearance == .dark
             let appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
             panel.appearance = appearance
             if #available(macOS 26.0, *), let glass = panel.contentView as? NSGlassEffectView {
-                glass.style = .regular
-                glass.cornerRadius = 30
+                glass.style = .clear
+                glass.cornerRadius = cornerRadius
                 glass.appearance = appearance
                 glass.tintColor = nil
             }
 
-            let targetAlpha: CGFloat = 1.0
             if !panel.isVisible {
                 panel.alphaValue = 0
                 panel.orderFrontRegardless()
                 NSAnimationContext.runAnimationGroup { ctx in
                     ctx.duration = 0.12
-                    panel.animator().alphaValue = targetAlpha
+                    panel.animator().alphaValue = 1.0
                 }
             } else {
-                panel.alphaValue = targetAlpha
+                panel.alphaValue = 1.0
             }
 
-            self.hideWorkItem?.cancel()
-            self.releaseWorkItem?.cancel()
-            let item = DispatchWorkItem { [weak self] in
-                guard let self = self, let panel = self.panel else { return }
-                NSAnimationContext.runAnimationGroup({ ctx in
-                    ctx.duration = 0.25
-                    panel.animator().alphaValue = 0
-                }, completionHandler: {
-                    panel.orderOut(nil)
-                    // Release NSGlassEffectView + GPU backing surface after idle timeout
-                    let release = DispatchWorkItem { [weak self] in
-                        autoreleasepool {
-                            self?.panel?.contentView = nil
-                            self?.panel = nil
-                        }
-                        malloc_zone_pressure_relief(nil, 0)
-                    }
-                    self.releaseWorkItem = release
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 4.0, execute: release)
-                })
-            }
-            self.hideWorkItem = item
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.1, execute: item)
+            self.scheduleHide(delay: 1.15)
         }
     }
 
-    func hideSoon(delay: TimeInterval = 0.15) {
+    func hideSoon(delay: TimeInterval = 0.12) {
         DispatchQueue.main.async {
-            self.hideWorkItem?.cancel()
-            self.releaseWorkItem?.cancel()
-            let item = DispatchWorkItem { [weak self] in
-                guard let self = self, let panel = self.panel else { return }
-                NSAnimationContext.runAnimationGroup({ ctx in
-                    ctx.duration = 0.18
-                    panel.animator().alphaValue = 0
-                }, completionHandler: {
-                    panel.orderOut(nil)
-                    let release = DispatchWorkItem { [weak self] in
-                        autoreleasepool {
-                            self?.panel?.contentView = nil
-                            self?.panel = nil
-                        }
-                        malloc_zone_pressure_relief(nil, 0)
-                    }
-                    self.releaseWorkItem = release
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 4.0, execute: release)
-                })
-            }
-            self.hideWorkItem = item
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+            self.scheduleHide(delay: delay)
         }
     }
 
-    private func ensurePanel() -> NSPanel {
+    private func scheduleHide(delay: TimeInterval) {
+        hideWorkItem?.cancel()
+        releaseWorkItem?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self = self, let panel = self.panel else { return }
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = 0.20
+                panel.animator().alphaValue = 0
+            }, completionHandler: {
+                panel.orderOut(nil)
+                let release = DispatchWorkItem { [weak self] in
+                    autoreleasepool {
+                        self?.panel?.contentView = nil
+                        self?.panel = nil
+                    }
+                    malloc_zone_pressure_relief(nil, 0)
+                }
+                self.releaseWorkItem = release
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4.0, execute: release)
+            })
+        }
+        hideWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+
+    private func ensurePanel(size: NSSize, cornerRadius: CGFloat) -> NSPanel {
         if let existing = panel { return existing }
-        let size = NSSize(width: 240, height: 60)
         let p = NSPanel(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -264,6 +298,7 @@ final class GlassHUDController {
         p.hasShadow = false
         p.ignoresMouseEvents = true
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+
         let hosting = NSHostingView(rootView: GlassHUDView(state: state))
         hosting.wantsLayer = true
         hosting.layer?.backgroundColor = .clear
@@ -273,21 +308,22 @@ final class GlassHUDController {
         if #available(macOS 26.0, *) {
             let isDark = BrinkSettings.shared.appearance == .dark
             let glass = NSGlassEffectView(frame: NSRect(origin: .zero, size: size))
-            glass.cornerRadius = 30
-            glass.style = .regular
+            glass.cornerRadius = cornerRadius
+            glass.style = .clear
             glass.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
             glass.tintColor = nil
             glass.autoresizingMask = [.width, .height]
             glass.contentView = hosting
             p.contentView = glass
         } else {
-            let effect = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 240, height: 60))
+            let effect = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
             effect.material = .hudWindow
             effect.blendingMode = .behindWindow
             effect.state = .active
             effect.wantsLayer = true
-            effect.layer?.cornerRadius = 20
+            effect.layer?.cornerRadius = cornerRadius
             effect.layer?.masksToBounds = true
+            effect.autoresizingMask = [.width, .height]
             effect.addSubview(hosting)
             p.contentView = effect
         }
