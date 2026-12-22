@@ -160,6 +160,12 @@ final class MultitouchEngine {
         var presentCount = 0
         var activeCount = 0
         var singleActiveIndex = -1
+        var twoFingerAvgX: Float = 0
+        var twoFingerAvgY: Float = 0
+        var twoFingerInBottom = 0
+        let edgeWidth = Float(settings.edgeWidthPercent / 100.0)
+        let horizontalZone = max(edgeWidth, 0.08)
+
         for i in 0..<count {
             let st = ptr[i].state
             if st >= 1 && st <= 4 {
@@ -167,14 +173,144 @@ final class MultitouchEngine {
                 if st >= 3 {
                     activeCount += 1
                     singleActiveIndex = i
+                    twoFingerAvgX += ptr[i].normalized.position.x
+                    twoFingerAvgY += ptr[i].normalized.position.y
+                    if ptr[i].normalized.position.y <= horizontalZone &&
+                       ptr[i].normalized.position.x > edgeWidth &&
+                       ptr[i].normalized.position.x < (1.0 - edgeWidth) {
+                        twoFingerInBottom += 1
+                    }
                 }
             }
         }
 
-        // Multi-finger contact (including approaching fingers, state 1..4) suppresses Brink
+        // Two-finger Media Strip mode: ONLY two fingers inside the bottom strip activate media scrubbing/skipping
+        if activeCount == 2 && presentCount == 2 && settings.mediaStripEnabled {
+            let avgX = twoFingerAvgX / 2.0
+            let avgY = twoFingerAvgY / 2.0
+
+            lock.lock()
+            let alreadyBottom = (activeEdge == .bottom)
+            let suppressed = suppressedUntilAllLift
+            lock.unlock()
+
+            if !suppressed && (alreadyBottom || twoFingerInBottom == 2) {
+                lock.lock()
+                if activeEdge != .bottom {
+                    trackedID = -2
+                    activeEdge = .bottom
+                    startX = avgX
+                    startY = avgY
+                    lastX = avgX
+                    lastY = avgY
+                    accumulatedSteps = 0
+                    didMoveThreshold = false
+                    touchStartTime = timestamp
+                    lock.unlock()
+                    if settings.slideToSeek {
+                        DispatchQueue.global(qos: .userInteractive).async {
+                            SystemControls.shared.beginMediaScrub()
+                        }
+                    }
+                    return
+                }
+
+                let dx = avgX - lastX
+                let totalMove = hypot(avgX - startX, avgY - startY)
+                lastX = avgX
+                lastY = avgY
+
+                if !didMoveThreshold {
+                    if totalMove <= 0.02 || (timestamp - touchStartTime) < 0.04 {
+                        lock.unlock()
+                        return
+                    }
+                    if abs(avgY - startY) > abs(avgX - startX) * 0.9 {
+                        suppressedUntilAllLift = true
+                        activeEdge = .none
+                        lock.unlock()
+                        return
+                    }
+                    didMoveThreshold = true
+                    lock.unlock()
+                    SystemControls.shared.captureEdgeAnchor(for: .bottom)
+                    SystemControls.shared.beginPointerHold { [weak self] in
+                        guard let self = self else { return }
+                        self.lock.lock()
+                        let stillActive = self.activeEdge == .bottom
+                        if stillActive {
+                            self.suppressedUntilAllLift = true
+                            self.activeEdge = .none
+                            self.didMoveThreshold = false
+                            self.accumulatedSteps = 0
+                        }
+                        self.lock.unlock()
+                        if stillActive {
+                            SystemControls.shared.cancelEdgeAdjustment(for: .bottom)
+                            SystemControls.shared.endPointerHold()
+                        }
+                    }
+                } else {
+                    lock.unlock()
+                }
+
+                // Exit immediately if fingers leave the bottom media strip
+                if avgY > (horizontalZone + 0.06) {
+                    lock.lock()
+                    activeEdge = .none
+                    suppressedUntilAllLift = true
+                    didMoveThreshold = false
+                    accumulatedSteps = 0
+                    lock.unlock()
+                    if settings.slideToSeek {
+                        SystemControls.shared.endMediaScrub()
+                    }
+                    SystemControls.shared.endPointerHold()
+                    GlassHUDController.shared.hideSoon(delay: 0.12)
+                    if settings.popoverIsOpen {
+                        DispatchQueue.main.async { settings.liveIndicator = LiveTouchIndicator() }
+                    }
+                    return
+                }
+
+                SystemControls.shared.maintainPointerHold()
+                let cgFlags = CGEventSource.flagsState(.hidSystemState)
+                let isFine = settings.preciseSliding || (settings.fineControl && cgFlags.contains(.maskShift) && cgFlags.contains(.maskAlternate))
+
+                if settings.slideToSeek {
+                    var deltaFromStart = Double(avgX - startX)
+                    if settings.reverseMediaDirection {
+                        deltaFromStart = -deltaFromStart
+                    }
+                    let result = SystemControls.shared.scrubMediaRelative(deltaFromStart: deltaFromStart, fine: isFine)
+                    if settings.popoverIsOpen {
+                        let ind = LiveTouchIndicator(edge: .bottom, normalizedX: Double(avgX), normalizedY: Double(avgY), label: result.label, isFineControl: isFine)
+                        DispatchQueue.main.async { settings.liveIndicator = ind }
+                    }
+                } else {
+                    let signedDx = settings.reverseMediaDirection ? -dx : dx
+                    lock.lock()
+                    accumulatedSteps += Double(signedDx)
+                    let steps = accumulatedSteps
+                    if steps > 0.12 || steps < -0.12 { accumulatedSteps = 0 }
+                    lock.unlock()
+                    if steps > 0.12 {
+                        SystemControls.shared.triggerHaptic(settings.haptics)
+                        SystemControls.shared.nextTrack()
+                    } else if steps < -0.12 {
+                        SystemControls.shared.triggerHaptic(settings.haptics)
+                        SystemControls.shared.previousTrack()
+                    }
+                }
+                return
+            }
+        }
+
+        // Multi-finger contact (including approaching fingers, state 1..4) suppresses single-finger edges (Notification Center safe)
         if presentCount > 1 {
             lock.lock()
             let wasActive = activeEdge != .none
+            let wasBottom = activeEdge == .bottom
             trackedID = nil
             activeEdge = .none
             suppressedUntilAllLift = true
@@ -183,10 +319,11 @@ final class MultitouchEngine {
             lock.unlock()
 
             if wasActive {
-                if activeEdge == .bottom && settings.slideToSeek {
+                if wasBottom && settings.slideToSeek {
                     SystemControls.shared.endMediaScrub()
                 }
                 SystemControls.shared.endPointerHold()
+                GlassHUDController.shared.hideSoon(delay: 0.12)
                 if settings.popoverIsOpen {
                     DispatchQueue.main.async {
                         settings.liveIndicator = LiveTouchIndicator()
@@ -251,7 +388,6 @@ final class MultitouchEngine {
         let rawTouch = ptr[singleActiveIndex]
         let t = (id: rawTouch.identifier, x: rawTouch.normalized.position.x, y: rawTouch.normalized.position.y, state: rawTouch.state)
 
-        let edgeWidth = Float(settings.edgeWidthPercent / 100.0)
         let cornerZone = max(0.14, edgeWidth * 1.15)
         let sensitivity = settings.sensitivity
 
@@ -366,7 +502,6 @@ final class MultitouchEngine {
         }
 
         // Stop immediately when the finger leaves the edge's active zone instead of continuing until lift
-        let horizontalZone = max(edgeWidth, 0.08)
         let leftZone = activeEdge == .left && t.x > (edgeWidth + 0.04)
         let rightZone = activeEdge == .right && t.x < (1.0 - edgeWidth - 0.04)
         let topZone = activeEdge == .top && t.y < (1.0 - horizontalZone - 0.05)
@@ -495,9 +630,7 @@ final class MultitouchEngine {
         if settings.keyLightEnabled && y >= (1.0 - horizontalZone) && x > edgeWidth && x < (1.0 - edgeWidth) {
             return .top
         }
-        if settings.mediaStripEnabled && y <= horizontalZone && x > edgeWidth && x < (1.0 - edgeWidth) {
-            return .bottom
-        }
+        // Bottom media strip is now activated ONLY with two fingers (handled in processTouchBuffer)
         return .none
     }
 

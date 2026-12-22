@@ -103,16 +103,48 @@ private struct GlassHUDView: View {
                     minEndpointIcon(value: v)
                         .frame(width: 14, height: 14)
 
-                    // Thin crisp native bar with 16 step tick dots underneath
+                    // Thin crisp native bar with 16 step tick dots underneath + floating YouTube-style preview bubble when scrubbing
                     VStack(spacing: 3.5) {
                         GeometryReader { geo in
+                            let clamped = max(0, min(1, v))
+                            let fillW = clamped <= 0.001 ? 0 : max(4, geo.size.width * CGFloat(clamped))
+                            let isScrubbing = state.label.contains("/")
+
                             ZStack(alignment: .leading) {
                                 Capsule()
                                     .fill(Color.primary.opacity(isDark ? 0.24 : 0.16))
                                 Capsule()
                                     .fill(Color.primary.opacity(0.95))
-                                    .frame(width: v <= 0.001 ? 0 : max(4, geo.size.width * CGFloat(max(0, min(1, v)))))
-                                    .animation(.interactiveSpring(response: 0.14, dampingFraction: 0.88), value: v)
+                                    .frame(width: fillW)
+                                    .animation(.interactiveSpring(response: 0.14, dampingFraction: 0.88), value: clamped)
+
+                                if isScrubbing {
+                                    // Scrubber knob
+                                    Circle()
+                                        .fill(Color.white)
+                                        .frame(width: 9, height: 9)
+                                        .shadow(color: .black.opacity(0.35), radius: 2, y: 0.5)
+                                        .offset(x: max(0, min(geo.size.width - 9, fillW - 4.5)))
+
+                                    // Floating YouTube-style preview timestamp bubble directly above the knob
+                                    let currentTimestamp = state.label.split(separator: "/").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? state.label
+                                    Text(currentTimestamp)
+                                        .font(.system(size: 10.5, weight: .bold).monospacedDigit())
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 2.5)
+                                        .background(
+                                            Capsule()
+                                                .fill(Color.black.opacity(0.72))
+                                                .overlay(Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.5))
+                                        )
+                                        .fixedSize()
+                                        .offset(
+                                            x: max(-8, min(geo.size.width - 36, fillW - 22)),
+                                            y: -21
+                                        )
+                                        .animation(.interactiveSpring(response: 0.12, dampingFraction: 0.88), value: clamped)
+                                }
                             }
                         }
                         .frame(height: 3.5)
@@ -145,7 +177,7 @@ private struct GlassHUDView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .frame(width: 268, height: state.value != nil ? 58 : 48)
+        .frame(width: 268, height: state.value != nil ? (state.label.contains("/") ? 70 : 58) : 48)
         .environment(\.colorScheme, settings.appearance.colorScheme)
     }
 
@@ -214,16 +246,17 @@ final class GlassHUDController {
             self.state.value = value
             self.state.style = style
 
-            let height: CGFloat = value != nil ? 58 : 48
+            let isScrub = label.contains("/")
+            let height: CGFloat = value != nil ? (isScrub ? 70 : 58) : 48
             let size = NSSize(width: 268, height: height)
-            let cornerRadius = height / 2.0
+            let cornerRadius = isScrub ? 22 : (height / 2.0)
 
             let panel = self.ensurePanel(size: size, cornerRadius: cornerRadius)
-            // Position top-right right below the menu bar, matching macOS 26/27 native HUDs
+            // Keep HUD centered near the bottom of the screen
             if let screen = NSScreen.main {
                 let visible = screen.visibleFrame
-                let x = visible.maxX - size.width - 14
-                let y = visible.maxY - size.height - 10
+                let x = visible.midX - size.width / 2
+                let y = visible.minY + 90
                 panel.setFrame(NSRect(origin: NSPoint(x: x, y: y), size: size), display: true)
             }
 
