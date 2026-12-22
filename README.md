@@ -9,6 +9,10 @@ A lightweight, native macOS menu-bar utility that turns the four edges and corne
 ## Screenshots
 
 <p align="center">
+  <img src="docs/screenshots/trackpad.png" alt="Verge Trackpad Control Zones" width="100%" />
+</p>
+
+<p align="center">
   <img src="docs/screenshots/panel.png" alt="Verge Menu Bar Panel" width="320" />
   &nbsp;&nbsp;
   <img src="docs/screenshots/settings.png" alt="Verge Settings" width="320" />
