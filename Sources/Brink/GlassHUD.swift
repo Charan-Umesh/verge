@@ -66,108 +66,103 @@ enum HUDStyle {
         case .signal: return "forward.fill"
         }
     }
+
+    var defaultTitle: String {
+        switch self {
+        case .volume: return "Sound"
+        case .brightness: return "Display"
+        case .signal: return "Media"
+        }
+    }
 }
 
 final class HUDState: ObservableObject {
     @Published var icon: String = "speaker.wave.3.fill"
-    @Published var label: String = "Volume"
+    @Published var label: String = "Sound"
     @Published var value: Double? = 0.5
     @Published var style: HUDStyle = .volume
 }
 
-/// Exact macOS 26/27 top-right Liquid Glass HUD layout:
-/// - Top row: Title (left) + optional tabular percentage (right)
-/// - Bottom row: min icon — crisp thin white bar with 16 tick dots — max animated icon
+/// Exact macOS 26/27 Control Center Liquid Glass capsule layout:
+/// - Native `SwiftUI` `.glassEffect(.regular, in: Capsule())` for authentic lensing, specular rim,
+///   and live adaptation to the Clear ↔ Tinted slider in System Settings.
+/// - Clean top title row + bottom row: min icon — razor-thin 4pt white bar — max animated icon.
 private struct GlassHUDView: View {
     @ObservedObject var state: HUDState
     @ObservedObject var settings = BrinkSettings.shared
 
     private var isDark: Bool { settings.appearance == .dark }
+    private var isScrubbing: Bool { state.label.contains("/") }
+    private var hudHeight: CGFloat { state.value != nil ? (isScrubbing ? 72 : 62) : 48 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: state.value != nil ? 7 : 0) {
+        let content = VStack(alignment: .leading, spacing: state.value != nil ? 8 : 0) {
             if let v = state.value {
                 HStack {
-                    Text(state.label)
-                        .font(.system(size: 12.5, weight: .semibold))
+                    Text(displayTitle)
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                        .animation(.easeOut(duration: 0.14), value: state.label)
+                        .animation(.easeOut(duration: 0.14), value: displayTitle)
                     Spacer()
-                    if !state.label.contains("/") && !state.label.contains("·") {
+                    if !isScrubbing && !state.label.contains("·") {
                         numericPercent(v)
                     }
                 }
 
-                HStack(spacing: 9) {
-                    minEndpointIcon(value: v)
-                        .frame(width: 14, height: 14)
+                HStack(spacing: 10) {
+                    minEndpointIcon()
+                        .frame(width: 15, height: 15)
 
-                    // Thin crisp native bar with 16 step tick dots underneath + floating YouTube-style preview bubble when scrubbing
-                    VStack(spacing: 3.5) {
-                        GeometryReader { geo in
-                            let clamped = max(0, min(1, v))
-                            let fillW = clamped <= 0.001 ? 0 : max(4, geo.size.width * CGFloat(clamped))
-                            let isScrubbing = state.label.contains("/")
+                    GeometryReader { geo in
+                        let clamped = max(0, min(1, v))
+                        let fillW = clamped <= 0.001 ? 0 : max(4, geo.size.width * CGFloat(clamped))
 
-                            ZStack(alignment: .leading) {
-                                Capsule()
-                                    .fill(Color.primary.opacity(isDark ? 0.24 : 0.16))
-                                Capsule()
-                                    .fill(Color.primary.opacity(0.95))
-                                    .frame(width: fillW)
-                                    .animation(.interactiveSpring(response: 0.14, dampingFraction: 0.88), value: clamped)
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(Color.primary.opacity(isDark ? 0.22 : 0.15))
+                            Capsule()
+                                .fill(Color.white.opacity(isDark ? 0.96 : 0.92))
+                                .frame(width: fillW)
+                                .animation(.interactiveSpring(response: 0.14, dampingFraction: 0.88), value: clamped)
 
-                                if isScrubbing {
-                                    // Scrubber knob
-                                    Circle()
-                                        .fill(Color.white)
-                                        .frame(width: 9, height: 9)
-                                        .shadow(color: .black.opacity(0.35), radius: 2, y: 0.5)
-                                        .offset(x: max(0, min(geo.size.width - 9, fillW - 4.5)))
-
-                                    // Floating YouTube-style preview timestamp bubble directly above the knob
-                                    let currentTimestamp = state.label.split(separator: "/").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? state.label
-                                    Text(currentTimestamp)
-                                        .font(.system(size: 10.5, weight: .bold).monospacedDigit())
-                                        .foregroundStyle(.white)
-                                        .padding(.horizontal, 7)
-                                        .padding(.vertical, 2.5)
-                                        .background(
-                                            Capsule()
-                                                .fill(Color.black.opacity(0.72))
-                                                .overlay(Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.5))
-                                        )
-                                        .fixedSize()
-                                        .offset(
-                                            x: max(-8, min(geo.size.width - 36, fillW - 22)),
-                                            y: -21
-                                        )
-                                        .animation(.interactiveSpring(response: 0.12, dampingFraction: 0.88), value: clamped)
-                                }
-                            }
-                        }
-                        .frame(height: 3.5)
-
-                        HStack(spacing: 0) {
-                            ForEach(0..<16, id: \.self) { _ in
+                            if isScrubbing {
                                 Circle()
-                                    .fill(Color.primary.opacity(isDark ? 0.28 : 0.22))
-                                    .frame(width: 2, height: 2)
-                                    .frame(maxWidth: .infinity)
+                                    .fill(Color.white)
+                                    .frame(width: 9, height: 9)
+                                    .shadow(color: .black.opacity(0.35), radius: 2, y: 0.5)
+                                    .offset(x: max(0, min(geo.size.width - 9, fillW - 4.5)))
+
+                                let currentTimestamp = state.label.split(separator: "/").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? state.label
+                                Text(currentTimestamp)
+                                    .font(.system(size: 10.5, weight: .bold).monospacedDigit())
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2.5)
+                                    .background(
+                                        Capsule()
+                                            .fill(Color.black.opacity(0.72))
+                                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.5))
+                                    )
+                                    .fixedSize()
+                                    .offset(
+                                        x: max(-8, min(geo.size.width - 36, fillW - 22)),
+                                        y: -21
+                                    )
+                                    .animation(.interactiveSpring(response: 0.12, dampingFraction: 0.88), value: clamped)
                             }
                         }
                     }
+                    .frame(height: 4)
 
                     maxEndpointIcon(value: v)
-                        .frame(width: 16, height: 16)
+                        .frame(width: 17, height: 17)
                 }
             } else {
-                // Compact action popup (Play/Pause, Next, Previous, etc.)
                 HStack(spacing: 10) {
                     AnimatedLevelIcon(iconName: state.icon, value: nil, size: 16)
                         .foregroundStyle(.primary)
-                    Text(state.label)
+                    Text(displayTitle)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
@@ -175,40 +170,53 @@ private struct GlassHUDView: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .frame(width: 268, height: state.value != nil ? (state.label.contains("/") ? 70 : 58) : 48)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .frame(width: 280, height: hudHeight)
+
+        Group {
+            if #available(macOS 26.0, *) {
+                content
+                    .glassEffect(.regular, in: Capsule())
+            } else {
+                content
+                    .background(
+                        VisualEffectBlur(material: .hudWindow, blendingMode: .behindWindow, state: .active, cornerRadius: hudHeight / 2, isDark: isDark)
+                            .clipShape(Capsule())
+                    )
+            }
+        }
+        .padding(8) // room for Liquid Glass edge refraction & shadow without clipping
         .environment(\.colorScheme, settings.appearance.colorScheme)
     }
 
+    private var displayTitle: String {
+        if state.label == "Brightness" { return "Display" }
+        if state.label == "Volume" { return "Sound" }
+        if state.label == "Key light" { return "Keyboard Brightness" }
+        return state.label
+    }
+
     @ViewBuilder
-    private func minEndpointIcon(value: Double) -> some View {
+    private func minEndpointIcon() -> some View {
         let name: String = {
-            if state.icon == "light.max" || state.icon == "light.min" {
-                return "light.min"
-            }
-            if state.icon == "speaker.slash.fill" {
-                return "speaker.slash.fill"
-            }
+            if state.icon == "light.max" || state.icon == "light.min" { return "light.min" }
+            if state.icon == "speaker.slash.fill" { return "speaker.slash.fill" }
             return state.style.minIcon
         }()
         Image(systemName: name)
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(.primary.opacity(0.88))
+            .font(.system(size: 12.5, weight: .medium))
+            .foregroundStyle(.primary.opacity(0.92))
     }
 
     @ViewBuilder
     private func maxEndpointIcon(value: Double) -> some View {
         let name: String = {
-            if state.icon == "light.max" || state.icon == "light.min" {
-                return "light.max"
-            }
-            if state.icon == "arrow.uturn.backward" {
-                return "arrow.uturn.backward"
-            }
+            if state.icon == "light.max" || state.icon == "light.min" { return "light.max" }
+            if state.icon == "arrow.uturn.backward" { return "arrow.uturn.backward" }
             return state.style.maxIcon
         }()
-        AnimatedLevelIcon(iconName: name, value: value, size: 12.5)
+        AnimatedLevelIcon(iconName: name, value: value, size: 13.5)
             .foregroundStyle(.primary.opacity(0.95))
     }
 
@@ -247,28 +255,19 @@ final class GlassHUDController {
             self.state.style = style
 
             let isScrub = label.contains("/")
-            let height: CGFloat = value != nil ? (isScrub ? 70 : 58) : 48
-            let size = NSSize(width: 268, height: height)
-            let cornerRadius = isScrub ? 22 : (height / 2.0)
+            let innerHeight: CGFloat = value != nil ? (isScrub ? 72 : 62) : 48
+            let size = NSSize(width: 296, height: innerHeight + 16)
 
-            let panel = self.ensurePanel(size: size, cornerRadius: cornerRadius)
-            // Keep HUD centered near the bottom of the screen
+            let panel = self.ensurePanel(size: size)
             if let screen = NSScreen.main {
                 let visible = screen.visibleFrame
                 let x = visible.midX - size.width / 2
-                let y = visible.minY + 90
+                let y = visible.minY + 84
                 panel.setFrame(NSRect(origin: NSPoint(x: x, y: y), size: size), display: true)
             }
 
             let isDark = BrinkSettings.shared.appearance == .dark
-            let appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
-            panel.appearance = appearance
-            if #available(macOS 26.0, *), let glass = panel.contentView as? NSGlassEffectView {
-                glass.style = .regular
-                glass.cornerRadius = cornerRadius
-                glass.appearance = appearance
-                glass.tintColor = nil
-            }
+            panel.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
 
             if !panel.isVisible {
                 panel.alphaValue = 0
@@ -316,7 +315,7 @@ final class GlassHUDController {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
     }
 
-    private func ensurePanel(size: NSSize, cornerRadius: CGFloat) -> NSPanel {
+    private func ensurePanel(size: NSSize) -> NSPanel {
         if let existing = panel { return existing }
         let p = NSPanel(
             contentRect: NSRect(origin: .zero, size: size),
@@ -333,33 +332,9 @@ final class GlassHUDController {
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
 
         let hosting = NSHostingView(rootView: GlassHUDView(state: state))
-        hosting.wantsLayer = true
-        hosting.layer?.backgroundColor = .clear
         hosting.frame = NSRect(origin: .zero, size: size)
         hosting.autoresizingMask = [.width, .height]
-
-        if #available(macOS 26.0, *) {
-            let isDark = BrinkSettings.shared.appearance == .dark
-            let glass = NSGlassEffectView(frame: NSRect(origin: .zero, size: size))
-            glass.cornerRadius = cornerRadius
-            glass.style = .regular
-            glass.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
-            glass.tintColor = nil
-            glass.autoresizingMask = [.width, .height]
-            glass.contentView = hosting
-            p.contentView = glass
-        } else {
-            let effect = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
-            effect.material = .hudWindow
-            effect.blendingMode = .behindWindow
-            effect.state = .active
-            effect.wantsLayer = true
-            effect.layer?.cornerRadius = cornerRadius
-            effect.layer?.masksToBounds = true
-            effect.autoresizingMask = [.width, .height]
-            effect.addSubview(hosting)
-            p.contentView = effect
-        }
+        p.contentView = hosting
         self.panel = p
         return p
     }
