@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Verge YouTube Preview",
-  "version": "1.0.0",
-  "description": "Connects Verge to YouTube so bottom-edge trackpad scrubbing shows YouTube's native video-frame thumbnail preview inside the player.",
+  "name": "Verge Media Preview",
+  "version": "1.1.0",
+  "description": "Connects Verge to YouTube, Crunchyroll, Twitch, Netflix, Vimeo, Prime Video, Disney+, and HTML5 players so bottom-edge trackpad scrubbing triggers native in-player previews.",
   "permissions": [],
   "host_permissions": [
     "http://127.0.0.1:47621/*"
@@ -10,8 +10,17 @@
   "content_scripts": [
     {
       "matches": [
-        "*://*.youtube.com/*"
+        "*://*.youtube.com/*",
+        "*://*.crunchyroll.com/*",
+        "*://*.twitch.tv/*",
+        "*://*.netflix.com/*",
+        "*://*.vimeo.com/*",
+        "*://*.primevideo.com/*",
+        "*://*.amazon.com/*",
+        "*://*.disneyplus.com/*",
+        "*://*.plex.tv/*"
       ],
+      "all_frames": true,
       "js": ["content.js"],
       "run_at": "document_idle"
     }
