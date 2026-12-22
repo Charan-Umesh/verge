@@ -2,9 +2,39 @@ import AppKit
 import Darwin
 import SwiftUI
 
+/// Reads the live macOS 26/27 Liquid Glass slider value (`NSGlassTintAmount` in global domain):
+/// `0.0` = maximum Clear refracting Liquid Glass, `1.0` = maximum Tinted frosted glass.
+enum SystemLiquidGlass {
+    static var tintAmount: Double {
+        if let num = CFPreferencesCopyAppValue("NSGlassTintAmount" as CFString, kCFPreferencesAnyApplication) as? NSNumber {
+            return max(0.0, min(1.0, num.doubleValue))
+        }
+        return 0.5
+    }
+
+    @available(macOS 26.0, *)
+    static func apply(to glass: NSGlassEffectView, isDark: Bool, cornerRadius: CGFloat) {
+        let amount = tintAmount
+        glass.cornerRadius = cornerRadius
+        glass.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
+        // Below 0.35 -> genuine .clear edge-refraction lensing matching Control Center
+        if amount < 0.35 {
+            glass.style = .clear
+            glass.tintColor = amount > 0.05
+                ? (isDark ? NSColor(calibratedWhite: 0.05, alpha: amount * 0.45) : NSColor(calibratedWhite: 0.98, alpha: amount * 0.25))
+                : nil
+        } else {
+            glass.style = .regular
+            let scaled = (amount - 0.30) * 0.65
+            glass.tintColor = isDark
+                ? NSColor(calibratedWhite: 0.08, alpha: min(0.58, scaled))
+                : NSColor(calibratedWhite: 0.96, alpha: min(0.50, scaled))
+        }
+    }
+}
+
 /// Native macOS glass backdrop: uses Liquid Glass (`NSGlassEffectView`) on macOS 26+
-/// so it adapts live to the system Clear/Tinted Liquid Glass slider in System Settings,
-/// falling back to `NSVisualEffectView` on older macOS versions.
+/// driven directly by `NSGlassTintAmount`, falling back to `NSVisualEffectView` on older macOS.
 struct VisualEffectBlur: NSViewRepresentable {
     var material: NSVisualEffectView.Material = .popover
     var blendingMode: NSVisualEffectView.BlendingMode = .behindWindow
@@ -15,10 +45,7 @@ struct VisualEffectBlur: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView {
         if #available(macOS 26.0, *) {
             let glass = NSGlassEffectView()
-            glass.cornerRadius = cornerRadius
-            glass.style = .regular
-            glass.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
-            glass.tintColor = nil
+            SystemLiquidGlass.apply(to: glass, isDark: isDark, cornerRadius: cornerRadius)
             return glass
         } else {
             let view = NSVisualEffectView()
@@ -33,10 +60,7 @@ struct VisualEffectBlur: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSView, context: Context) {
         if #available(macOS 26.0, *), let glass = nsView as? NSGlassEffectView {
-            glass.cornerRadius = cornerRadius
-            glass.style = .regular
-            glass.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
-            glass.tintColor = nil
+            SystemLiquidGlass.apply(to: glass, isDark: isDark, cornerRadius: cornerRadius)
         } else if let view = nsView as? NSVisualEffectView {
             view.material = material
             view.blendingMode = blendingMode
@@ -66,14 +90,6 @@ enum HUDStyle {
         case .signal: return "forward.fill"
         }
     }
-
-    var defaultTitle: String {
-        switch self {
-        case .volume: return "Sound"
-        case .brightness: return "Display"
-        case .signal: return "Media"
-        }
-    }
 }
 
 final class HUDState: ObservableObject {
@@ -84,19 +100,19 @@ final class HUDState: ObservableObject {
 }
 
 /// Exact macOS 26/27 Control Center Liquid Glass capsule layout:
-/// - Native `SwiftUI` `.glassEffect(.regular, in: Capsule())` for authentic lensing, specular rim,
-///   and live adaptation to the Clear ↔ Tinted slider in System Settings.
-/// - Clean top title row + bottom row: min icon — razor-thin 4pt white bar — max animated icon.
+/// - Top row: Title (`Display`, `Sound`, `Keyboard Brightness`, or `12:34 / 44:42`)
+/// - Bottom row: min icon — razor-thin 4pt white bar — max animated icon
+/// - Backed by `NSGlassEffectView` tuned live to `NSGlassTintAmount`.
 private struct GlassHUDView: View {
     @ObservedObject var state: HUDState
     @ObservedObject var settings = BrinkSettings.shared
 
     private var isDark: Bool { settings.appearance == .dark }
     private var isScrubbing: Bool { state.label.contains("/") }
-    private var hudHeight: CGFloat { state.value != nil ? (isScrubbing ? 72 : 62) : 48 }
+    private var hudHeight: CGFloat { state.value != nil ? (isScrubbing ? 72 : 60) : 48 }
 
     var body: some View {
-        let content = VStack(alignment: .leading, spacing: state.value != nil ? 8 : 0) {
+        VStack(alignment: .leading, spacing: state.value != nil ? 8 : 0) {
             if let v = state.value {
                 HStack {
                     Text(displayTitle)
@@ -173,20 +189,6 @@ private struct GlassHUDView: View {
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
         .frame(width: 280, height: hudHeight)
-
-        Group {
-            if #available(macOS 26.0, *) {
-                content
-                    .glassEffect(.regular, in: Capsule())
-            } else {
-                content
-                    .background(
-                        VisualEffectBlur(material: .hudWindow, blendingMode: .behindWindow, state: .active, cornerRadius: hudHeight / 2, isDark: isDark)
-                            .clipShape(Capsule())
-                    )
-            }
-        }
-        .padding(8) // room for Liquid Glass edge refraction & shadow without clipping
         .environment(\.colorScheme, settings.appearance.colorScheme)
     }
 
@@ -255,19 +257,23 @@ final class GlassHUDController {
             self.state.style = style
 
             let isScrub = label.contains("/")
-            let innerHeight: CGFloat = value != nil ? (isScrub ? 72 : 62) : 48
-            let size = NSSize(width: 296, height: innerHeight + 16)
+            let height: CGFloat = value != nil ? (isScrub ? 72 : 60) : 48
+            let size = NSSize(width: 280, height: height)
+            let cornerRadius = height / 2.0
 
-            let panel = self.ensurePanel(size: size)
+            let panel = self.ensurePanel(size: size, cornerRadius: cornerRadius)
             if let screen = NSScreen.main {
                 let visible = screen.visibleFrame
                 let x = visible.midX - size.width / 2
-                let y = visible.minY + 84
+                let y = visible.minY + 90
                 panel.setFrame(NSRect(origin: NSPoint(x: x, y: y), size: size), display: true)
             }
 
             let isDark = BrinkSettings.shared.appearance == .dark
             panel.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
+            if #available(macOS 26.0, *), let glass = panel.contentView as? NSGlassEffectView {
+                SystemLiquidGlass.apply(to: glass, isDark: isDark, cornerRadius: cornerRadius)
+            }
 
             if !panel.isVisible {
                 panel.alphaValue = 0
@@ -315,7 +321,7 @@ final class GlassHUDController {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
     }
 
-    private func ensurePanel(size: NSSize) -> NSPanel {
+    private func ensurePanel(size: NSSize, cornerRadius: CGFloat) -> NSPanel {
         if let existing = panel { return existing }
         let p = NSPanel(
             contentRect: NSRect(origin: .zero, size: size),
@@ -332,9 +338,30 @@ final class GlassHUDController {
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
 
         let hosting = NSHostingView(rootView: GlassHUDView(state: state))
+        hosting.wantsLayer = true
+        hosting.layer?.backgroundColor = .clear
         hosting.frame = NSRect(origin: .zero, size: size)
         hosting.autoresizingMask = [.width, .height]
-        p.contentView = hosting
+
+        if #available(macOS 26.0, *) {
+            let isDark = BrinkSettings.shared.appearance == .dark
+            let glass = NSGlassEffectView(frame: NSRect(origin: .zero, size: size))
+            SystemLiquidGlass.apply(to: glass, isDark: isDark, cornerRadius: cornerRadius)
+            glass.autoresizingMask = [.width, .height]
+            glass.contentView = hosting
+            p.contentView = glass
+        } else {
+            let effect = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
+            effect.material = .hudWindow
+            effect.blendingMode = .behindWindow
+            effect.state = .active
+            effect.wantsLayer = true
+            effect.layer?.cornerRadius = cornerRadius
+            effect.layer?.masksToBounds = true
+            effect.autoresizingMask = [.width, .height]
+            effect.addSubview(hosting)
+            p.contentView = effect
+        }
         self.panel = p
         return p
     }
