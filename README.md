@@ -2,6 +2,18 @@
 
 A lightweight, native macOS menu-bar utility that turns the four edges and corners of your MacBook trackpad into tactile controls. Built from scratch in Swift (SwiftUI + AppKit) with **~11 MB** idle physical memory footprint and **0.1%** idle CPU.
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/panel.png" alt="Verge Menu Bar Panel" width="320" />
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/settings.png" alt="Verge Settings" width="320" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/hud.png" alt="Verge Floating Liquid Glass HUD" width="380" />
+</p>
+
 ## Features
 
 - **Side edges:** Slide vertically on the left edge for **Screen Brightness** (`DisplayServices`) and the right edge for **Volume** (`CoreAudio`). Supports **Swap sides**, **Active area**, **Edge width**, **Sensitivity**, and **Require Fn or ⌥**.
