@@ -16,7 +16,7 @@ struct VisualEffectBlur: NSViewRepresentable {
         if #available(macOS 26.0, *) {
             let glass = NSGlassEffectView()
             glass.cornerRadius = cornerRadius
-            glass.style = .clear
+            glass.style = .regular
             glass.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
             glass.tintColor = nil
             return glass
@@ -34,7 +34,7 @@ struct VisualEffectBlur: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {
         if #available(macOS 26.0, *), let glass = nsView as? NSGlassEffectView {
             glass.cornerRadius = cornerRadius
-            glass.style = .clear
+            glass.style = .regular
             glass.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
             glass.tintColor = nil
         } else if let view = nsView as? NSVisualEffectView {
@@ -264,7 +264,7 @@ final class GlassHUDController {
             let appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
             panel.appearance = appearance
             if #available(macOS 26.0, *), let glass = panel.contentView as? NSGlassEffectView {
-                glass.style = .clear
+                glass.style = .regular
                 glass.cornerRadius = cornerRadius
                 glass.appearance = appearance
                 glass.tintColor = nil
@@ -342,7 +342,7 @@ final class GlassHUDController {
             let isDark = BrinkSettings.shared.appearance == .dark
             let glass = NSGlassEffectView(frame: NSRect(origin: .zero, size: size))
             glass.cornerRadius = cornerRadius
-            glass.style = .clear
+            glass.style = .regular
             glass.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
             glass.tintColor = nil
             glass.autoresizingMask = [.width, .height]
