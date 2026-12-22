@@ -2,14 +2,14 @@ import AppKit
 import Darwin
 import SwiftUI
 
-/// Pure macOS 26/27 `.clear` Liquid Glass helper (exact Control Center edge-refraction lensing).
+/// Pure macOS 26/27 `.clear` Liquid Glass helper (zero tint scrim, pure edge-refraction lensing).
 enum SystemLiquidGlass {
     @available(macOS 26.0, *)
     static func apply(to glass: NSGlassEffectView, isDark: Bool, cornerRadius: CGFloat) {
         glass.cornerRadius = cornerRadius
         glass.style = .clear
-        glass.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
-        glass.tintColor = nil
+        glass.appearance = nil
+        glass.tintColor = .clear
     }
 }
 
@@ -250,7 +250,7 @@ final class GlassHUDController {
             }
 
             let isDark = BrinkSettings.shared.appearance == .dark
-            panel.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
+            panel.appearance = nil
             if #available(macOS 26.0, *), let glass = panel.contentView as? NSGlassEffectView {
                 SystemLiquidGlass.apply(to: glass, isDark: isDark, cornerRadius: cornerRadius)
             }
