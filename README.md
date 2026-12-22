@@ -1,0 +1,37 @@
+# Verge
+
+A lightweight, native macOS menu-bar utility that turns the four edges and corners of your MacBook trackpad into tactile controls. Built from scratch in Swift (SwiftUI + AppKit) with **~11 MB** idle physical memory footprint and **0.1%** idle CPU.
+
+## Features
+
+- **Side edges:** Slide vertically on the left edge for **Screen Brightness** (`DisplayServices`) and the right edge for **Volume** (`CoreAudio`). Supports **Swap sides**, **Active area**, **Edge width**, **Sensitivity**, and **Require Fn or ⌥**.
+- **Top edge:** Slide horizontally for **Keyboard backlight** (`CoreBrightness`).
+- **Bottom edge:**
+  - **Dynamic relative media scrubber:** Grab the current playback position wherever you touch and slide smoothly forward or backward across the entire video/song (works on YouTube, Safari, Chrome, Apple Music, Spotify, QuickTime, VLC, and more).
+  - **Tap zones:** Left / Center / Right for Previous / Play-Pause / Next via hardware `IOHIDPostEvent` media keys (`F7`/`F8`/`F9`).
+- **Click to cancel:** Press down (click) on the trackpad while sliding **any** edge (Volume, Brightness, Key light, or Media scrub) to immediately cancel and snap back to the starting value with haptic feedback.
+- **Four corner double-taps:** Assign any corner to Mute, Mute mic, Play/Pause, Next track, Mission Control, App windows, Show desktop, Spotlight, Screenshot, Lock screen, or Sleep display.
+- **Notification Center safe:** Multi-finger suppression and direction lock ensure two-finger swipes from the right edge pass cleanly through to macOS.
+- **Native macOS Liquid Glass UI:** Uses `NSGlassEffectView` on macOS 26+ (adapts live to the system Clear ↔ Tinted slider) with `NSVisualEffectView` fallback on macOS 13–15, genuine animated SF Symbols, and a smooth arrowless menu-bar panel.
+
+## Build & Run
+
+Requires macOS 13+ (macOS 26+ SDK recommended for Liquid Glass) and Swift 5.9+.
+
+```bash
+chmod +x build_app.sh
+./build_app.sh
+open Verge.app
+```
+
+## Memory & Efficiency
+
+- Lazy menu-bar panel & floating HUD creation (fully released on close)
+- Lazy loading of `DisplayServices`, `CoreBrightness`, and `MediaRemote`
+- Zero-allocation single-pass multitouch frame processing
+- Lazy Apple-signed `MediaRemote` scrub bridge that auto-exits after 8s idle
+- Compiled with `-Osize -whole-module-optimization -dead_strip` + `strip -x` (~388 KB binary)
+
+## License
+
+MIT
