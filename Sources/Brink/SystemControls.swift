@@ -580,10 +580,8 @@ final class SystemControls {
     let h = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_LAZY)!
     typealias GetInfoFn = @convention(c) (DispatchQueue, @escaping @convention(block) (CFDictionary?) -> Void) -> Void
     typealias SetElapsedFn = @convention(c) (Double) -> Void
-    typealias SendCmdFn = @convention(c) (Int32, CFDictionary?) -> Bool
     let getInfo = unsafeBitCast(dlsym(h, "MRMediaRemoteGetNowPlayingInfo")!, to: GetInfoFn.self)
     let setElapsed = unsafeBitCast(dlsym(h, "MRMediaRemoteSetElapsedTime")!, to: SetElapsedFn.self)
-    let sendCmd = unsafeBitCast(dlsym(h, "MRMediaRemoteSendCommand")!, to: SendCmdFn.self)
 
     setbuf(stdout, nil)
     while let line = readLine() {
@@ -680,6 +678,15 @@ final class SystemControls {
         }
         scrubShutdownWorkItem = item
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 8.0, execute: item)
+    }
+
+    func shutdown() {
+        stopScrubHelper()
+        endPointerHold()
+        if hidConnect != 0 {
+            IOServiceClose(hidConnect)
+            hidConnect = 0
+        }
     }
 
     private func stopScrubHelper() {

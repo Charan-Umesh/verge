@@ -37,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         closePanel()
         MultitouchEngine.shared.stop()
-        SystemControls.shared.endPointerHold()
+        SystemControls.shared.shutdown()
     }
 
     @objc private func togglePanel(_ sender: Any?) {
@@ -159,6 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             NSEvent.removeMonitor(monitor)
             globalClickMonitor = nil
         }
+        p.delegate = nil
         BrinkSettings.shared.popoverIsOpen = false
 
         var endFrame = p.frame
