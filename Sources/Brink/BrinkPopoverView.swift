@@ -89,6 +89,7 @@ struct BrinkPopoverView: View {
                         .foregroundStyle(.secondary)
                 }
                 .toggleStyle(.switch)
+                .tint(.blue)
                 .controlSize(.mini)
             }
             .padding(.horizontal, 2)
@@ -126,6 +127,7 @@ struct BrinkPopoverView: View {
                     Toggle("", isOn: $settings.mediaStripEnabled)
                         .labelsHidden()
                         .toggleStyle(.switch)
+                        .tint(.blue)
                         .controlSize(.mini)
                 }
 
@@ -138,6 +140,7 @@ struct BrinkPopoverView: View {
                     Toggle("", isOn: $settings.keyLightEnabled)
                         .labelsHidden()
                         .toggleStyle(.switch)
+                        .tint(.blue)
                         .controlSize(.mini)
                 }
 
@@ -182,6 +185,7 @@ struct BrinkPopoverView: View {
                                 .foregroundStyle(.secondary)
                         }
                         Slider(value: $settings.sensitivity, in: 0.5...3.0, step: 0.25)
+                            .tint(.blue)
                             .controlSize(.small)
                     }
 
@@ -197,6 +201,7 @@ struct BrinkPopoverView: View {
                                 .foregroundStyle(.secondary)
                         }
                         Slider(value: $settings.edgeWidthPercent, in: 3...15, step: 1)
+                            .tint(.blue)
                             .controlSize(.small)
                     }
                 }
@@ -501,7 +506,7 @@ private struct EdgeLevelBar: View {
                         .fill(BrinkTheme.subtleTrack(dark: isDark))
 
                     Capsule()
-                        .fill(isMuted ? Color.secondary.opacity(0.45) : (isActive ? Color.accentColor : Color.primary.opacity(isDark ? 0.65 : 0.45)))
+                        .fill(isMuted ? Color.secondary.opacity(0.45) : (isActive ? Color.blue : Color.primary.opacity(isDark ? 0.65 : 0.45)))
                         .frame(height: clamped <= 0.001 ? 0 : max(6, geo.size.height * CGFloat(clamped)))
                         .animation(.easeOut(duration: 0.08), value: clamped)
 
@@ -521,7 +526,7 @@ private struct EdgeLevelBar: View {
                 .overlay(
                     Capsule()
                         .strokeBorder(
-                            isActive ? Color.accentColor.opacity(0.75) : BrinkTheme.cardBorder(dark: isDark),
+                            isActive ? Color.blue.opacity(0.75) : BrinkTheme.cardBorder(dark: isDark),
                             lineWidth: isActive ? 1.0 : 0.6
                         )
                 )
@@ -533,7 +538,7 @@ private struct EdgeLevelBar: View {
                 value: isMuted ? 0 : clamped,
                 size: 12
             )
-            .foregroundStyle(isActive ? Color.accentColor : Color.secondary)
+            .foregroundStyle(isActive ? Color.blue : Color.secondary)
         }
         .frame(width: 24)
     }
