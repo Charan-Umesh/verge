@@ -342,8 +342,27 @@ final class MultitouchEngine {
             }
 
             didMoveThreshold = true
-            SystemControls.shared.beginPointerHold()
-            SystemControls.shared.captureEdgeAnchor(for: activeEdge)
+            let edgeForCancel = activeEdge
+            SystemControls.shared.captureEdgeAnchor(for: edgeForCancel)
+            SystemControls.shared.beginPointerHold { [weak self] in
+                guard let self = self else { return }
+                self.lock.lock()
+                let stillActive = self.activeEdge != .none
+                if stillActive {
+                    self.suppressedUntilAllLift = true
+                    self.activeEdge = .none
+                    self.didMoveThreshold = false
+                    self.accumulatedSteps = 0
+                }
+                self.lock.unlock()
+                if stillActive {
+                    SystemControls.shared.cancelEdgeAdjustment(for: edgeForCancel)
+                    SystemControls.shared.endPointerHold()
+                    if BrinkSettings.shared.popoverIsOpen {
+                        DispatchQueue.main.async { BrinkSettings.shared.liveIndicator = LiveTouchIndicator() }
+                    }
+                }
+            }
         }
 
         // Pressing/clicking down on the trackpad cancels ANY active edge adjustment and restores its start value

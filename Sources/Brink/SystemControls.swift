@@ -49,6 +49,11 @@ final class SystemControls {
     private var lockedPosition: CGPoint = .zero
     private var hideCount = 0
 
+    // Temporary event tap active ONLY while sliding an edge so click-to-cancel never clicks/pauses media underneath
+    private var clickTap: CFMachPort?
+    private var clickTapSource: CFRunLoopSource?
+    fileprivate var onInterceptedClick: (() -> Void)?
+
     // DisplayServices handles
     private var dsHandle: UnsafeMutableRawPointer?
     private var dsGetBrightness: DSGetBrightnessFn?
@@ -211,9 +216,11 @@ final class SystemControls {
         }
     }
 
-    // MARK: - Pointer Hold
+    // MARK: - Pointer Hold & Click-to-Cancel Swallowing
 
-    func beginPointerHold() {
+    func beginPointerHold(onClickCancel: (() -> Void)? = nil) {
+        onInterceptedClick = onClickCancel
+        startClickSwallowTap()
         guard BrinkSettings.shared.holdPointer, !pointerLocked else { return }
         if let event = CGEvent(source: nil) {
             lockedPosition = event.location
@@ -232,6 +239,8 @@ final class SystemControls {
     }
 
     func endPointerHold() {
+        onInterceptedClick = nil
+        stopClickSwallowTap()
         guard pointerLocked else { return }
         CGAssociateMouseAndMouseCursorPosition(boolean_t(1))
         while hideCount > 0 {
@@ -239,6 +248,54 @@ final class SystemControls {
             hideCount -= 1
         }
         pointerLocked = false
+    }
+
+    private func startClickSwallowTap() {
+        guard clickTap == nil else { return }
+        let mask = (1 << CGEventType.leftMouseDown.rawValue) | (1 << CGEventType.leftMouseUp.rawValue)
+        let callback: CGEventTapCallBack = { _, type, event, _ in
+            if type == .leftMouseDown {
+                let handler = SystemControls.shared.onInterceptedClick
+                DispatchQueue.main.async {
+                    handler?()
+                }
+                return nil // Swallow click so video player underneath does not pause
+            } else if type == .leftMouseUp {
+                return nil // Swallow matching mouse-up
+            }
+            return Unmanaged.passUnretained(event)
+        }
+        guard let tap = CGEvent.tapCreate(
+            tap: .cgSessionEventTap,
+            place: .headInsertEventTap,
+            options: .defaultTap,
+            eventsOfInterest: CGEventMask(mask),
+            callback: callback,
+            userInfo: nil
+        ) else { return }
+        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+        clickTap = tap
+        clickTapSource = source
+        if let source = source {
+            DispatchQueue.main.async {
+                CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+                CGEvent.tapEnable(tap: tap, enable: true)
+            }
+        }
+    }
+
+    private func stopClickSwallowTap() {
+        guard let tap = clickTap else { return }
+        let source = clickTapSource
+        clickTap = nil
+        clickTapSource = nil
+        DispatchQueue.main.async {
+            CGEvent.tapEnable(tap: tap, enable: false)
+            if let source = source {
+                CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+            }
+            CFMachPortInvalidate(tap)
+        }
     }
 
     // MARK: - Audio (CoreAudio read + write)
