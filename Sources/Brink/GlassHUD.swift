@@ -2,34 +2,14 @@ import AppKit
 import Darwin
 import SwiftUI
 
-/// Reads the live macOS 26/27 Liquid Glass slider value (`NSGlassTintAmount` in global domain):
-/// `0.0` = maximum Clear refracting Liquid Glass, `1.0` = maximum Tinted frosted glass.
+/// Pure macOS 26/27 `.clear` Liquid Glass helper (exact Control Center edge-refraction lensing).
 enum SystemLiquidGlass {
-    static var tintAmount: Double {
-        if let num = CFPreferencesCopyAppValue("NSGlassTintAmount" as CFString, kCFPreferencesAnyApplication) as? NSNumber {
-            return max(0.0, min(1.0, num.doubleValue))
-        }
-        return 0.5
-    }
-
     @available(macOS 26.0, *)
     static func apply(to glass: NSGlassEffectView, isDark: Bool, cornerRadius: CGFloat) {
-        let amount = tintAmount
         glass.cornerRadius = cornerRadius
+        glass.style = .clear
         glass.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
-        // Below 0.35 -> genuine .clear edge-refraction lensing matching Control Center
-        if amount < 0.35 {
-            glass.style = .clear
-            glass.tintColor = amount > 0.05
-                ? (isDark ? NSColor(calibratedWhite: 0.05, alpha: amount * 0.45) : NSColor(calibratedWhite: 0.98, alpha: amount * 0.25))
-                : nil
-        } else {
-            glass.style = .regular
-            let scaled = (amount - 0.30) * 0.65
-            glass.tintColor = isDark
-                ? NSColor(calibratedWhite: 0.08, alpha: min(0.58, scaled))
-                : NSColor(calibratedWhite: 0.96, alpha: min(0.50, scaled))
-        }
+        glass.tintColor = nil
     }
 }
 
