@@ -78,7 +78,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         if #available(macOS 26.0, *) {
             let glass = NSGlassEffectView(frame: NSRect(origin: .zero, size: size))
-            SystemLiquidGlass.apply(to: glass, isDark: isDark, cornerRadius: 18)
+            glass.cornerRadius = 18
+            glass.style = .regular
+            glass.appearance = appearance
+            glass.tintColor = isDark ? NSColor(calibratedWhite: 0.08, alpha: 0.35) : NSColor(calibratedWhite: 0.96, alpha: 0.25)
             glass.contentView = hosting
             rootView = glass
         } else {
