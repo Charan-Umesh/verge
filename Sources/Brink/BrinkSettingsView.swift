@@ -143,7 +143,7 @@ struct BrinkSettingsView: View {
             Toggle("", isOn: isOn)
                 .labelsHidden()
                 .toggleStyle(.switch)
-                .tint(.blue)
+                .tint(Color.accentColor)
                 .controlSize(.mini)
         }
         .padding(.vertical, 2)

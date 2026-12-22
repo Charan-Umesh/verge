@@ -2,6 +2,11 @@ import AppKit
 import Darwin
 import SwiftUI
 
+private final class VergePanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var statusItem: NSStatusItem!
     private var panel: NSPanel?
@@ -101,13 +106,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let targetFrame = NSRect(x: x, y: targetY, width: width, height: height)
         let startFrame = NSRect(x: x, y: startY, width: width, height: height)
 
-        let p = NSPanel(
+        let p = VergePanel(
             contentRect: startFrame,
-            styleMask: [.borderless, .nonactivatingPanel],
+            styleMask: [.borderless],
             backing: .buffered,
             defer: false
         )
         p.isFloatingPanel = true
+        p.becomesKeyOnlyIfNeeded = false
         p.level = .statusBar
         p.backgroundColor = .clear
         p.isOpaque = false
@@ -120,6 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         self.isClosing = false
         self.panel = p
+        NSApp.activate(ignoringOtherApps: true)
         p.makeKeyAndOrderFront(nil)
 
         NSAnimationContext.runAnimationGroup { ctx in
