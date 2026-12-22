@@ -79,7 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             glass.cornerRadius = 18
             glass.style = .regular
             glass.appearance = appearance
-            glass.tintColor = isDark ? NSColor(calibratedWhite: 0.06, alpha: 0.22) : nil
+            glass.tintColor = nil
             glass.contentView = hosting
             rootView = glass
         } else {
@@ -118,7 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         p.level = .popUpMenu
         p.backgroundColor = .clear
         p.isOpaque = false
-        p.hasShadow = true
+        p.hasShadow = false
         p.alphaValue = 0
         p.appearance = appearance
         p.collectionBehavior = [.moveToActiveSpace, .ignoresCycle]

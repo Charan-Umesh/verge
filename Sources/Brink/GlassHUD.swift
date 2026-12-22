@@ -18,7 +18,7 @@ struct VisualEffectBlur: NSViewRepresentable {
             glass.cornerRadius = cornerRadius
             glass.style = .regular
             glass.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
-            glass.tintColor = isDark ? NSColor(calibratedWhite: 0.06, alpha: 0.22) : nil
+            glass.tintColor = nil
             return glass
         } else {
             let view = NSVisualEffectView()
@@ -36,7 +36,7 @@ struct VisualEffectBlur: NSViewRepresentable {
             glass.cornerRadius = cornerRadius
             glass.style = .regular
             glass.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
-            glass.tintColor = isDark ? NSColor(calibratedWhite: 0.06, alpha: 0.22) : nil
+            glass.tintColor = nil
         } else if let view = nsView as? NSVisualEffectView {
             view.material = material
             view.blendingMode = blendingMode
@@ -178,8 +178,9 @@ final class GlassHUDController {
             panel.appearance = appearance
             if #available(macOS 26.0, *), let glass = panel.contentView as? NSGlassEffectView {
                 glass.style = .regular
+                glass.cornerRadius = 30
                 glass.appearance = appearance
-                glass.tintColor = isDark ? NSColor(calibratedWhite: 0.06, alpha: 0.22) : nil
+                glass.tintColor = nil
             }
 
             let targetAlpha: CGFloat = 1.0
@@ -222,32 +223,34 @@ final class GlassHUDController {
 
     private func ensurePanel() -> NSPanel {
         if let existing = panel { return existing }
+        let size = NSSize(width: 240, height: 60)
         let p = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 236, height: 62),
+            contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
         p.isFloatingPanel = true
-        p.level = .statusBar
+        p.level = .popUpMenu
         p.backgroundColor = .clear
         p.isOpaque = false
-        p.hasShadow = true
+        p.hasShadow = false
         p.ignoresMouseEvents = true
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         let hosting = NSHostingView(rootView: GlassHUDView(state: state))
         hosting.wantsLayer = true
         hosting.layer?.backgroundColor = .clear
-        hosting.frame = NSRect(x: 0, y: 0, width: 240, height: 60)
+        hosting.frame = NSRect(origin: .zero, size: size)
         hosting.autoresizingMask = [.width, .height]
 
         if #available(macOS 26.0, *) {
             let isDark = BrinkSettings.shared.appearance == .dark
-            let glass = NSGlassEffectView(frame: NSRect(x: 0, y: 0, width: 240, height: 60))
-            glass.cornerRadius = 20
+            let glass = NSGlassEffectView(frame: NSRect(origin: .zero, size: size))
+            glass.cornerRadius = 30
             glass.style = .regular
             glass.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
-            glass.tintColor = isDark ? NSColor(calibratedWhite: 0.06, alpha: 0.22) : nil
+            glass.tintColor = nil
+            glass.autoresizingMask = [.width, .height]
             glass.contentView = hosting
             p.contentView = glass
         } else {
