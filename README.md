@@ -30,6 +30,16 @@ A lightweight, native macOS menu-bar utility that turns the four edges and corne
 - **Notification Center safe:** Multi-finger suppression and direction lock ensure two-finger swipes from the right edge pass cleanly through to macOS.
 - **Native macOS Liquid Glass UI:** Uses `NSGlassEffectView` on macOS 26+ (adapts live to the system Clear ↔ Tinted slider) with `NSVisualEffectView` fallback on macOS 13–15, genuine animated SF Symbols, and a smooth arrowless menu-bar panel.
 
+## YouTube Frame Preview Extension (Optional)
+
+To show YouTube's **native video-frame thumbnail preview card** inside the player while scrubbing the bottom edge (windowed and fullscreen), load the companion extension in `extension/`:
+
+1. Open `chrome://extensions` (Chrome, Brave, Arc, Edge, or Vivaldi).
+2. Enable **Developer mode**.
+3. Click **Load unpacked** and select [`extension/`](extension/).
+
+See [`extension/README.md`](extension/README.md) for details.
+
 ## Build & Run
 
 Requires macOS 13+ (macOS 26+ SDK recommended for Liquid Glass) and Swift 5.9+.

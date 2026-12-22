@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Verge YouTube Preview",
+  "version": "1.0.0",
+  "description": "Connects Verge to YouTube so bottom-edge trackpad scrubbing shows YouTube's native video-frame thumbnail preview inside the player.",
+  "permissions": [],
+  "host_permissions": [
+    "http://127.0.0.1:47621/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.youtube.com/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

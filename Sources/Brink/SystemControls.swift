@@ -821,6 +821,7 @@ final class SystemControls {
 
             if shouldPost {
                 writeScrubCommand(String(format: "SEEK %.3f", next))
+                ScrubPreviewServer.shared.sendScrub(progress: progress, elapsed: next, duration: dur)
             }
             GlassHUDController.shared.show(
                 icon: icon,
@@ -846,6 +847,7 @@ final class SystemControls {
         if hasInfo {
             writeScrubCommand(String(format: "SEEK %.3f", target))
         }
+        ScrubPreviewServer.shared.sendEnd()
         scheduleScrubHelperShutdown()
     }
 
@@ -862,6 +864,7 @@ final class SystemControls {
         if hasInfo {
             writeScrubCommand(String(format: "SEEK %.3f", anchor))
         }
+        ScrubPreviewServer.shared.sendCancel()
         triggerHaptic(.strong)
         GlassHUDController.shared.show(
             icon: "arrow.uturn.backward",

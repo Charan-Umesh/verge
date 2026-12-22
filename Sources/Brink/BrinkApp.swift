@@ -27,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         // Start multitouch edge & corner detection (UI stays lazily unallocated until opened)
         MultitouchEngine.shared.start()
+        ScrubPreviewServer.shared.start()
         SystemControls.shared.refreshAccessibility(prompt: false)
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -37,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         closePanel()
         MultitouchEngine.shared.stop()
+        ScrubPreviewServer.shared.stop()
         SystemControls.shared.shutdown()
     }
 
